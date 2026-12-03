@@ -24,4 +24,5 @@ export default await Env.create(new URL('../', import.meta.url), {
 
   // OpenAPI
   OPENAPI_RESPONSES: Env.schema.enum.optional(['success'] as const),
+  OPENAPI_DOMAIN: Env.schema.string.optional(),
 })
