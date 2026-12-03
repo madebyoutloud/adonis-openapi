@@ -18,6 +18,17 @@ export interface OpenAPIConfig {
     /** @default '/openapi.json' */
     spec?: string
     /**
+     * Serve both routes only on this domain, e.g. a separate admin host. They
+     * are registered on the root domain otherwise, and AdonisJS matches a
+     * request for a domain that has routes of its own only against those, so
+     * an app that scopes its admin routes to a domain must scope the docs too:
+     *
+     * ```ts
+     * endpoints: { domain: env.get('ADMIN_DOMAIN') }
+     * ```
+     */
+    domain?: string
+    /**
      * Factory returning middleware applied to both the spec and UI routes,
      * e.g. auth to avoid serving the docs publicly. A factory (rather than a
      * plain value) because named middleware lives in `#start/kernel`, which is

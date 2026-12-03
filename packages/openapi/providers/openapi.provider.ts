@@ -7,7 +7,7 @@ import defu from 'defu'
 import type { OpenAPIConfig } from '../src/types.js'
 import { registerRouteMacros, type RouteResourceOpenApiOptions } from '../src/bindings.js'
 import { meta } from '../src/meta.js'
-import { ui } from '../src/ui.js'
+import { specUrl, ui } from '../src/ui.js'
 
 export default class OpenAPIProvider {
   private spec?: OpenAPIV3_1.Document | Promise<OpenAPIV3_1.Document>
@@ -40,7 +40,12 @@ export default class OpenAPIProvider {
 
     const router = await this.app.container.make('router')
     const routes = [this.registerSpecRoute(router), this.registerDocsRoute(router)]
+    const domain = this.config.endpoints?.domain
     const middleware = await this.config.endpoints?.middleware?.()
+
+    if (domain) {
+      routes.forEach((route) => route.domain(domain))
+    }
 
     if (middleware) {
       routes.forEach((route) => route.use(middleware))
@@ -87,10 +92,9 @@ export default class OpenAPIProvider {
   private registerDocsRoute(router: Router) {
     const path = this.config.endpoints?.ui ?? '/docs'
     const provider = ui[this.config.provider]
-    const baseUrl = process.env.APP_URL ?? ''
-    const specPath = `${baseUrl}${this.specPath}`
+    const url = specUrl(this.specPath, process.env.APP_URL)
 
-    return router.get(path, () => provider(specPath, this.config.scalar))
+    return router.get(path, () => provider(url, this.config.scalar))
   }
 }
 
