@@ -9,6 +9,8 @@
 */
 
 import router from '@adonisjs/core/services/router'
+import openapi from '@outloud/adonis-openapi/services/main'
+import env from '#start/env'
 
 const UsersController = () => import('#controllers/users_controller')
 const PostsController = () => import('#controllers/posts_controller')
@@ -65,3 +67,15 @@ router.group(() => {
 })
   .prefix('/types')
   .openapi({ tags: ['Types'] })
+
+// Docs routes registered by hand, with `endpoints.register: false` (switched by tests only)
+if (env.get('OPENAPI_ROUTES') === 'prefix') {
+  openapi.registerRoutes().prefix('/internal')
+}
+
+// Nested in a group of the app, e.g. its admin host
+if (env.get('OPENAPI_ROUTES') === 'domain') {
+  router.group(() => {
+    openapi.registerRoutes()
+  }).domain('docs.localhost')
+}

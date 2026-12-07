@@ -18,16 +18,21 @@ export interface OpenAPIConfig {
     /** @default '/openapi.json' */
     spec?: string
     /**
-     * Serve both routes only on this domain, e.g. a separate admin host. They
-     * are registered on the root domain otherwise, and AdonisJS matches a
-     * request for a domain that has routes of its own only against those, so
-     * an app that scopes its admin routes to a domain must scope the docs too:
+     * Whether the provider registers the spec and UI routes. Set it to `false`
+     * to register them yourself with `openapi.registerRoutes()` in
+     * `start/routes.ts`, which returns a route group:
      *
      * ```ts
-     * endpoints: { domain: env.get('ADMIN_DOMAIN') }
+     * import openapi from '@outloud/adonis-openapi/services/main'
+     *
+     * openapi.registerRoutes()
+     *   .domain(env.get('ADMIN_DOMAIN'))
+     *   .use(middleware.auth())
      * ```
+     *
+     * @default true
      */
-    domain?: string
+    register?: boolean
     /**
      * Factory returning middleware applied to both the spec and UI routes,
      * e.g. auth to avoid serving the docs publicly. A factory (rather than a
@@ -42,9 +47,21 @@ export interface OpenAPIConfig {
      *   },
      * }
      * ```
+     *
+     * @deprecated Set `register: false` and call `.use(...)` on the group
+     * `openapi.registerRoutes()` returns in `start/routes.ts` instead.
      */
     middleware?: () => EndpointsMiddleware | Promise<EndpointsMiddleware>
   }
   document: Omit<OpenAPIV3_1.Document, 'openapi'>
   generator: GeneratorConfig
+}
+
+type Endpoints = NonNullable<OpenAPIConfig['endpoints']>
+
+/**
+ * The config with its defaults applied, as `openapi.config` exposes it.
+ */
+export interface ResolvedOpenAPIConfig extends Omit<OpenAPIConfig, 'endpoints'> {
+  endpoints: Required<Omit<Endpoints, 'middleware'>> & Pick<Endpoints, 'middleware'>
 }

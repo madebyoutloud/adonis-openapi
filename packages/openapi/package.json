@@ -21,6 +21,7 @@
     "./*": "./*",
     "./hooks": "./build/src/hooks.js",
     "./provider": "./build/providers/openapi.provider.js",
+    "./services/main": "./build/services/main.js",
     "./commands": "./build/commands/main.js"
   },
   "sideEffects": false,

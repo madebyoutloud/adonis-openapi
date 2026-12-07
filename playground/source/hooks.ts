@@ -19,6 +19,7 @@ const aliases: Record<string, URL> = {
   '@outloud/adonis-openapi-generator': new URL('generator/src/index.ts', packages),
   '@outloud/adonis-openapi': new URL('openapi/src/index.ts', packages),
   '@outloud/adonis-openapi/provider': new URL('openapi/providers/openapi.provider.ts', packages),
+  '@outloud/adonis-openapi/services/main': new URL('openapi/services/main.ts', packages),
   '@outloud/adonis-openapi/commands': new URL('./commands.ts', import.meta.url),
 }
 

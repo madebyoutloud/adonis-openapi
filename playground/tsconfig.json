@@ -7,6 +7,7 @@
       "@outloud/adonis-openapi-generator": ["../packages/generator/src/index.ts"],
       "@outloud/adonis-openapi": ["../packages/openapi/src/index.ts"],
       "@outloud/adonis-openapi/provider": ["../packages/openapi/providers/openapi.provider.ts"],
+      "@outloud/adonis-openapi/services/main": ["../packages/openapi/services/main.ts"],
       "@outloud/adonis-openapi/commands": ["./source/commands.ts"]
     }
   }

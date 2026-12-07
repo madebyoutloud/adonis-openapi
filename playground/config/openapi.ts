@@ -7,8 +7,8 @@ const openapiConfig = defineConfig({
   enabled: true,
   provider: 'scalar',
   endpoints: {
-    // switched by tests only
-    domain: env.get('OPENAPI_DOMAIN'),
+    // switched by tests only, start/routes.ts registers them when set
+    register: !env.get('OPENAPI_ROUTES'),
   },
   document: {
     info: {

@@ -6,6 +6,7 @@ export default defineConfig({
     'src/hooks.ts',
     'commands/*',
     'providers/*',
+    'services/*',
   ],
   clean: true,
   treeshake: true,
