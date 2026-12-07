@@ -1,5 +1,5 @@
 {
-  "version": "1.2.3",
+  "version": "1.3.0",
   "scripts": {
     "build": "pnpm --filter './packages/*' build",
     "test": "pnpm --filter playground exec vitest run",
