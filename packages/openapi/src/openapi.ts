@@ -12,8 +12,14 @@ import { ui } from './ui.js'
  * as `openapi`, or import `@outloud/adonis-openapi/services/main`.
  */
 export class OpenAPI {
-  private spec?: OpenAPIV3_1.Document | Promise<OpenAPIV3_1.Document>
+  private spec?: Promise<OpenAPIV3_1.Document>
   private group?: RouteGroup
+  /**
+   * Path of `APP_URL`, for apps a reverse proxy mounts under a prefix. Only
+   * `http(s)` URLs count: `localhost:3333` parses with `localhost:` as protocol.
+   */
+  private basePath: string
+  private cachedSpecUrl?: string
   readonly config: ResolvedOpenAPIConfig
 
   constructor(
@@ -24,6 +30,10 @@ export class OpenAPI {
     this.config = defu(config, {
       endpoints: { ui: '/docs', spec: '/openapi.json', register: true },
     })
+
+    const appUrl = process.env.APP_URL
+    const url = appUrl && URL.canParse(appUrl) ? new URL(appUrl) : undefined
+    this.basePath = url?.protocol.startsWith('http') ? url.pathname.replace(/\/+$/, '') : ''
   }
 
   /**
@@ -58,29 +68,28 @@ export class OpenAPI {
       return await this.generate()
     }
 
-    if (!this.spec) {
-      this.spec = this.generate()
-      this.spec = await this.spec
-    }
+    this.spec ??= this.read()
 
     return await this.spec
   }
 
   private async generate(): Promise<OpenAPIV3_1.Document> {
-    let spec: OpenAPIV3_1.Document
+    const { Generator } = await import('@outloud/adonis-openapi-generator')
+    const spec = await new Generator(this.app.appRoot, {
+      config: this.config.generator,
+      meta,
+    }).generate()
 
-    if (this.app.inDev) {
-      const { Generator } = await import('@outloud/adonis-openapi-generator')
+    return this.merge(spec)
+  }
 
-      spec = await new Generator(this.app.appRoot, {
-        config: this.config.generator,
-        meta,
-      }).generate()
-    } else {
-      const filePath = this.app.makePath('.adonisjs/openapi.json')
-      spec = JSON.parse(await fs.promises.readFile(filePath, 'utf-8'))
-    }
+  private async read(): Promise<OpenAPIV3_1.Document> {
+    const filePath = this.app.makePath('.adonisjs/openapi.json')
 
+    return this.merge(JSON.parse(await fs.promises.readFile(filePath, 'utf-8')))
+  }
+
+  private merge(spec: OpenAPIV3_1.Document): OpenAPIV3_1.Document {
     return defu(this.config.document, spec) as OpenAPIV3_1.Document
   }
 
@@ -97,15 +106,14 @@ export class OpenAPI {
   /**
    * URL the UI page loads the spec from: the spec route's pattern under the
    * path of `APP_URL`, without its origin, so the request stays same-origin
-   * (and sends the session cookie) on any host. Read per request, because the
-   * group `registerRoutes()` returns gets its prefix afterwards.
+   * (and sends the session cookie) on any host. Computed on the first request,
+   * once the router is committed, because the group `registerRoutes()` returns
+   * gets its prefix after the route is created. `getPattern()` would miss it.
    */
   private specUrl(spec: Route) {
-    const appUrl = process.env.APP_URL
-    const url = appUrl && URL.canParse(appUrl) ? new URL(appUrl) : undefined
-    const prefix = url?.protocol.startsWith('http') ? url.pathname.replace(/\/+$/, '') : ''
+    this.cachedSpecUrl ??= `${this.basePath}${spec.toJSON().pattern}`
 
-    return `${prefix}${spec.toJSON().pattern}`
+    return this.cachedSpecUrl
   }
 }
 
