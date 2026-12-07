@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import { createHash } from 'node:crypto'
 import type { ApplicationService } from '@adonisjs/core/types'
 import type { Route, RouteGroup, Router } from '@adonisjs/core/http'
 import type { OpenAPIV3_1 } from 'openapi-types'
@@ -7,12 +8,17 @@ import type { OpenAPIConfig, ResolvedOpenAPIConfig } from './types.js'
 import { meta } from './meta.js'
 import { ui } from './ui.js'
 
+interface SpecResponse {
+  body: Buffer
+  etag: string
+}
+
 /**
  * Serves the OpenAPI document and the docs UI. Resolve it from the container
  * as `openapi`, or import `@outloud/adonis-openapi/services/main`.
  */
 export class OpenAPI {
-  private spec?: Promise<OpenAPIV3_1.Document>
+  private cachedSpec?: Promise<SpecResponse>
   private group?: RouteGroup
   /**
    * Path of `APP_URL`, for apps a reverse proxy mounts under a prefix. Only
@@ -60,41 +66,59 @@ export class OpenAPI {
   }
 
   /**
-   * The document served by the spec route. Generated on every call in
-   * development, read once from `.adonisjs/openapi.json` otherwise.
+   * The spec route's response body and its ETag. Generated on every request in
+   * development. Otherwise read once from `.adonisjs/openapi.json` and kept
+   * serialized: a Buffer takes a fraction of the heap of the parsed document
+   * and is sent as is, with no JSON serialization or hashing per request.
    */
-  async getDocument(): Promise<OpenAPIV3_1.Document> {
+  private async spec(): Promise<SpecResponse> {
     if (this.app.inDev) {
-      return await this.generate()
+      return this.serialize(await this.generate())
     }
 
-    this.spec ??= this.read()
+    this.cachedSpec ??= this.read().then((document) => this.serialize(document))
 
-    return await this.spec
+    return await this.cachedSpec
   }
 
   private async generate(): Promise<OpenAPIV3_1.Document> {
     const { Generator } = await import('@outloud/adonis-openapi-generator')
-    const spec = await new Generator(this.app.appRoot, {
+
+    return await new Generator(this.app.appRoot, {
       config: this.config.generator,
       meta,
     }).generate()
-
-    return this.merge(spec)
   }
 
   private async read(): Promise<OpenAPIV3_1.Document> {
     const filePath = this.app.makePath('.adonisjs/openapi.json')
 
-    return this.merge(JSON.parse(await fs.promises.readFile(filePath, 'utf-8')))
+    return JSON.parse(await fs.promises.readFile(filePath, 'utf-8'))
   }
 
-  private merge(spec: OpenAPIV3_1.Document): OpenAPIV3_1.Document {
-    return defu(this.config.document, spec) as OpenAPIV3_1.Document
+  /**
+   * Merges `config.document` on top of the generated document.
+   */
+  private serialize(document: OpenAPIV3_1.Document): SpecResponse {
+    const body = Buffer.from(JSON.stringify(defu(this.config.document, document)))
+    const hash = createHash('sha256').update(body)
+
+    return { body, etag: `"${hash.digest('base64url')}"` }
   }
 
   private registerSpecRoute() {
-    return this.router.get(this.config.endpoints.spec, () => this.getDocument())
+    return this.router.get(this.config.endpoints.spec, async ({ response }) => {
+      const { body, etag } = await this.spec()
+
+      response.header('Etag', etag).header('Content-Type', 'application/json; charset=utf-8')
+
+      if (response.fresh()) {
+        return response.status(304).send(null)
+      }
+
+      // `false`: the ETag is set, do not let `http.generateEtag` hash the body again
+      response.send(body, false)
+    })
   }
 
   private registerDocsRoute(spec: Route) {

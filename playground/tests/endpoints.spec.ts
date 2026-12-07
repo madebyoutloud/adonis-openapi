@@ -1,5 +1,5 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
-import { request } from 'node:http'
+import { request, type IncomingHttpHeaders } from 'node:http'
 import { createServer, type AddressInfo } from 'node:net'
 import { promisify } from 'node:util'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -53,14 +53,14 @@ function freePort() {
   })
 }
 
-function get(port: number, path: string, host = 'localhost') {
-  return new Promise<{ status: number, body: string }>((resolve, reject) => {
-    const req = request({ port, path, headers: { host } }, (response) => {
+function get(port: number, path: string, host = 'localhost', headers: Record<string, string> = {}) {
+  return new Promise<{ status: number, body: string, headers: IncomingHttpHeaders }>((resolve, reject) => {
+    const req = request({ port, path, headers: { host, ...headers } }, (response) => {
       let body = ''
 
       response.setEncoding('utf8')
       response.on('data', (chunk) => (body += chunk))
-      response.on('end', () => resolve({ status: response.statusCode!, body }))
+      response.on('end', () => resolve({ status: response.statusCode!, body, headers: response.headers }))
     })
 
     req.on('error', reject)
@@ -129,6 +129,22 @@ describe('endpoints', () => {
 
       expect(status).toBe(200)
       expect(body).toContain('data-url="/backend/internal/openapi.json"')
+    })
+
+    it('serves the spec as JSON with an ETag, and 304 when it matches', async () => {
+      const first = await get(server.port, '/internal/openapi.json')
+
+      expect(first.status).toBe(200)
+      expect(first.headers['content-type']).toBe('application/json; charset=utf-8')
+      expect(JSON.parse(first.body).info.title).toBe('Playground')
+      expect(first.headers.etag).toMatch(/^"[\w-]+"$/)
+
+      const second = await get(server.port, '/internal/openapi.json', 'localhost', {
+        'if-none-match': first.headers.etag!,
+      })
+
+      expect(second.status).toBe(304)
+      expect(second.body).toBe('')
     })
 
     it('is not served on the default paths', async () => {
