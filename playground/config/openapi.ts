@@ -6,6 +6,10 @@ import { emptyObjectHandler } from '#types/empty_object'
 const openapiConfig = defineConfig({
   enabled: true,
   provider: 'scalar',
+  endpoints: {
+    // switched by tests only
+    domain: env.get('OPENAPI_DOMAIN'),
+  },
   document: {
     info: {
       title: 'Playground',
